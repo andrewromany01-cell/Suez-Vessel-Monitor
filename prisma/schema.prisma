@@ -15,6 +15,7 @@ model Voyage {
   reference   String   @default("")
   notes       String   @default("")
   createdAt   DateTime @default(now())
+  completedAt DateTime?
   events      Event[]
   observations Observation[]
 }
@@ -30,6 +31,7 @@ model Event {
   notes     String   @default("")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  voidedAt  DateTime?
 }
 model Observation {
   id          Int       @id @default(autoincrement())

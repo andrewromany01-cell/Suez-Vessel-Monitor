@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { addEvent, addObservation, createVoyage, setStatus } from "../lib/service";
+import { addEvent, addObservation, completeVoyage, createVoyage, reopenVoyage, setStatus, voidEvent } from "../lib/service";
 import { db } from "../lib/db";
 
 async function run(form: FormData, back: string, fn: (f: Record<string, string>) => Promise<string | void>) {
@@ -16,3 +16,6 @@ export async function status(id: number, eventId: number, form: FormData) { awai
 export async function anchorage(form: FormData) {
   await run(form, "/", async (f) => { const name = f.name.trim().toUpperCase(); if (name) await db.anchorage.upsert({ where: { name }, create: { name }, update: {} }); });
 }
+export async function voidIt(id: number, eventId: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => voidEvent(eventId, f.reason)); }
+export async function complete(id: number, form: FormData) { await run(form, `/voyages/${id}`, () => completeVoyage(id)); }
+export async function reopen(id: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => reopenVoyage(id, f.reason)); }

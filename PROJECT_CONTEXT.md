@@ -77,9 +77,11 @@ Generate voyage PDF and Excel with vessel particulars, original ETA, direction, 
 - Manual source observations; event timeline; status change with a stated basis.
 - Tracking-site events cannot be entered as CONFIRMED; append-only audit history.
 - Anchorage labels (add); Cairo input and display, UTC storage.
+- Event voiding with reason; completion only with a confirmed exit event; reopen; archive view.
+- Direction/arrival-side check; no future CONFIRMED events; server-side anchorage check.
 
 ### Remaining Phase 1
-PDF and Excel reports; voyage completion (confirmed exit event) and archive; event correction/voiding; in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
+PDF and Excel reports; editing event times in place (void and re-add for now); in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
 
 ### Known issues
 - Custom CSS is used; Tailwind CSS is not yet set up.

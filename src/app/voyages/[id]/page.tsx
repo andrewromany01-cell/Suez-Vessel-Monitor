@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "../../../lib/db";
 import { SOURCES, STATUSES, eventTypes, show } from "../../../lib/domain";
-import { event, observe, status } from "../../actions";
+import { complete, event, observe, reopen, status, voidIt } from "../../actions";
 export const dynamic = "force-dynamic";
 
 const Select = ({ name, label, options }: { name: string; label: string; options: string[] }) =>
@@ -23,12 +23,17 @@ export default async function VoyagePage({ params, searchParams }: { params: Pro
     <p>Check position: <a href="https://www.vesselfinder.com" target="_blank" rel="noreferrer">VesselFinder</a>, <a href="https://www.marinetraffic.com" target="_blank" rel="noreferrer">MarineTraffic</a></p>
     <section>
       <h2>Passage timeline</h2>
+      {v.completedAt
+        ? <form action={reopen.bind(null, id)}><b>Completed {show(v.completedAt)}</b><label>Reason<input name="reason" required /></label><button>Reopen voyage</button></form>
+        : <form action={complete.bind(null, id)}><button>Complete voyage</button></form>}
       {v.events.length === 0 && <p>No events yet.</p>}
-      <ol className="strip">{v.events.map((e) => <li key={e.id} className={e.status}>
+      <ol className="strip">{v.events.map((e) => <li key={e.id} className={e.voidedAt ? "VOID" : e.status}>
         <b>{e.type}</b> {e.area}<br />{show(e.eventTime)}. {e.status.toLowerCase()}, from {e.source}. {e.notes}
-        <form action={status.bind(null, id, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><button>Change status</button></form>
+        {e.voidedAt && <b> Voided</b>}
+        {!e.voidedAt && !v.completedAt && <><form action={status.bind(null, id, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><button>Change status</button></form>
+        <form action={voidIt.bind(null, id, e.id)}><label>Reason<input name="reason" required /></label><button>Void event</button></form></>}
       </li>)}</ol>
-      <h3>Add event</h3>
+      {!v.completedAt && <><h3>Add event</h3>
       <form action={event.bind(null, id)}>
         <Select name="type" label="Event" options={eventTypes(v.direction, v.arrivalSide)} />
         <Time name="time" label="Time (Cairo)" />
@@ -36,18 +41,18 @@ export default async function VoyagePage({ params, searchParams }: { params: Pro
         <Select name="status" label="Status" options={["ESTIMATED", "CONFIRMED", "PENDING", "CONFLICT"]} />
         <Select name="area" label="Anchorage (anchor only)" options={["", ...areas]} />
         <label>Notes<input name="notes" /></label><button>Add event</button>
-      </form>
+      </form></>}
     </section>
     <section>
       <h2>Source observations</h2>
       <table><tbody>{v.observations.map((o) => <tr key={o.id}><td>{show(o.observedAt)}</td><td>{o.source}</td><td>{o.lat ?? "–"}, {o.lon ?? "–"}</td><td>{o.reportedEta ? `ETA ${show(o.reportedEta)}` : ""}</td><td>{o.notes}</td></tr>)}</tbody></table>
-      <form action={observe.bind(null, id)}>
+      {!v.completedAt && <form action={observe.bind(null, id)}>
         <Select name="source" label="Source" options={SOURCES.slice(1)} />
         <Time name="time" label="Observed at (Cairo)" />
         <label>Latitude<input name="lat" type="number" step="any" /></label><label>Longitude<input name="lon" type="number" step="any" /></label>
         <Time name="eta" label="Reported ETA" required={false} />
         <label>Notes<input name="notes" /></label><button>Add observation</button>
-      </form>
+      </form>}
     </section>
     <section><h2>Audit history</h2><table><tbody>{audit.map((a) => <tr key={a.id}><td>{show(a.at)}</td><td>{a.action}</td><td>{a.detail}</td></tr>)}</tbody></table></section>
   </>;

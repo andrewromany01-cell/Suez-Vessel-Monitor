@@ -13,3 +13,4 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 .strip li:before{content:"";position:absolute;left:-10px;top:4px;width:11px;height:11px;border-radius:50%;border:3px solid var(--sea);background:var(--card)}
 .strip .CONFIRMED:before{background:var(--sea)}.strip .ESTIMATED:before{border-style:dotted;border-color:var(--amber)}.strip .CONFLICT:before,.strip .CONFLICT b{border-color:var(--red);color:var(--red)}
 .error{color:var(--red);font-weight:600}
+.strip .VOID{opacity:.6;text-decoration:line-through}

@@ -1,0 +1,2 @@
+ALTER TABLE "Voyage" ADD COLUMN "completedAt" DATETIME;
+ALTER TABLE "Event" ADD COLUMN "voidedAt" DATETIME;
