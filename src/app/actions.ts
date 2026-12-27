@@ -21,3 +21,4 @@ export async function complete(id: number, f: FormData) { return run(f, () => s.
 export async function reopen(id: number, f: FormData) { return run(f, (d) => s.reopenVoyage(id, d.reason)); }
 export async function anchorage(f: FormData) { return run(f, (d) => s.saveAnchorage(d.name, d.retire === "yes")); }
 export async function source(f: FormData) { return run(f, (d) => s.saveSource(d.name, d.url)); }
+export async function rule(type: string, f: FormData) { return run(f, (d) => s.saveRule(type, d)); }

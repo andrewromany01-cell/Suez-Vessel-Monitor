@@ -1,7 +1,9 @@
+import { KINDS } from "./conflicts";
 import { show } from "./domain";
 
 type Ev = { type: string; eventTime: Date; source: string; area: string; status: string; notes: string; voidedAt: Date | null };
 export type ReportInput = {
+  conflicts?: { type: string; kind: string; minutes: number; resolvedAt: Date | null }[];
   vesselName: string; imo: string; reference: string; notes: string; direction: string; arrivalSide: string; canalEntryPort: string;
   originalEta: Date; completedAt: Date | null; events: Ev[];
   observations: { source: string; observedAt: Date; reportedEta: Date | null; lat: number | null; lon: number | null; sog?: number | null; cog?: number | null; notes: string }[];
@@ -13,6 +15,8 @@ const usable = (e: Ev) => e.status === "CONFIRMED" || e.status === "ESTIMATED";
 const both = (a: Ev, b: Ev) => (a.status === "CONFIRMED" && b.status === "CONFIRMED" ? "Actual" : "Estimated");
 
 export function buildReport(v: ReportInput, now = new Date()) {
+  const open = (v.conflicts ?? []).filter((c) => !c.resolvedAt);
+  const disputed = (match: (type: string) => boolean) => open.some((c) => c.kind === "CONFIRMED_MISMATCH" && match(c.type));
   const events = v.events.filter((e) => !e.voidedAt).sort((a, b) => a.eventTime.getTime() - b.eventTime.getTime());
   let prev: Ev | undefined;
   const timeline = events.map((e) => {
@@ -48,8 +52,11 @@ export function buildReport(v: ReportInput, now = new Date()) {
   pair("Berthing", (t) => t === "Berth", (t) => t === "Unberth");
   pair("Canal transit", (t) => t.startsWith("Canal Entry"), (t) => t.startsWith("Exit Canal"));
 
+  const transit = (t: string) => t.startsWith("Canal Entry") || t.startsWith("Exit Canal");
+  if (disputed(transit)) for (const d of durations.filter((d) => d.name.startsWith("Canal transit"))) Object.assign(d, { value: "Not calculated - conflicting confirmed times", hours: null, basis: "Conflict" });
   const eosp = events.filter((e) => e.type === "E.O.S.P.");
-  const actual = eosp.find((e) => e.status === "CONFIRMED");
+  const eospDisputed = disputed((t) => t === "E.O.S.P.");
+  const actual = eospDisputed ? undefined : eosp.find((e) => e.status === "CONFIRMED");
   const estimated = eosp.find((e) => e.status === "ESTIMATED");
   const diff = actual ? actual.eventTime.getTime() - v.originalEta.getTime() : 0;
   const summary: [string, string][] = [
@@ -57,9 +64,10 @@ export function buildReport(v: ReportInput, now = new Date()) {
     ["Direction", v.direction], ["Arrival side", v.arrivalSide], ["Canal entry port", v.canalEntryPort],
     ["Original ETA", show(v.originalEta)],
     ["Approach location", `${v.arrivalSide} approach`],
-    ["Actual E.O.S.P.", actual ? show(actual.eventTime) : "Not confirmed"],
+    ["Actual E.O.S.P.", eospDisputed ? "Conflicting confirmed entries" : actual ? show(actual.eventTime) : "Not confirmed"],
     ["Estimated E.O.S.P.", estimated ? `${show(estimated.eventTime)} (estimate only)` : "None"],
-    ["ETA variance", actual ? (diff === 0 ? "On ETA" : `${span(diff)} ${diff > 0 ? "later" : "earlier"} than original ETA`) : "Not calculated - no confirmed E.O.S.P."],
+    ["ETA variance", actual ? (diff === 0 ? "On ETA" : `${span(diff)} ${diff > 0 ? "later" : "earlier"} than original ETA`) : `Not calculated - ${eospDisputed ? "conflicting confirmed entries" : "no confirmed E.O.S.P."}`],
+    ...open.map((c): [string, string] => ["Open conflict", `${c.type}: ${KINDS[c.kind] ?? c.kind}, ${c.minutes} min apart`]),
     ["Voyage status", v.completedAt ? `Completed ${show(v.completedAt)}` : "In progress"],
     ["Remarks", v.notes || "None"],
   ];

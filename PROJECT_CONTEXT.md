@@ -85,7 +85,9 @@ Generate voyage PDF and Excel with vessel particulars, original ETA, direction, 
 
 - E.O.S.P. (End of Sea Passage) is standard for both directions: Northbound at the Suez approach, Southbound at the Port Said approach. ETA variance uses only a CONFIRMED E.O.S.P.
 - Anchor Aweigh closes anchorage, Unberth closes berthing; duration is Actual only when both ends are confirmed.
-- Automatic conflict flag (once-per-voyage events differing by more than 15 minutes); audited time correction.
+- Conflicts are separate records and never change event times or status: conflicting confirmed times, AIS discrepancy, estimate discrepancy, possible duplicate. Tolerances are editable per event type; seeded values are placeholders pending operator validation.
+- Conflicts are re-evaluated on add, status change, correction, void and tolerance change (active voyages), with audit entries. Unresolved confirmed mismatches block completion and the affected report figures.
+- FindShip is labelled as an external application link, not a live web AIS source.
 - Observation freshness (Fresh under 1h, Ageing under 6h, Stale), SOG/COG, editable source links, retiring anchorage labels.
 - Database backup download and `npm run restore -- file`; form entries kept after errors; Tailwind installed.
 
@@ -94,7 +96,9 @@ Feature-complete, pending independent code review and operator acceptance. Phase
 
 ### Known issues
 - PDF replaces non-Latin characters with '?'; Excel keeps them.
-- Conflict detection runs when an event is added, not after a time correction.
+- Time discrepancies are checked only for once-per-voyage events; anchoring and berthing get duplicate checks only.
+- Observation positions and reported ETAs are not compared for conflicts.
+- Events stored before the conflict table existed are evaluated on their next change or when a tolerance is saved.
 - Most styling is custom CSS; Tailwind is installed without its base reset.
 - FindShip has no confirmed web vessel page; its default link is the App Store listing.
 - Migrations run through `scripts/migrate.mjs`, not Prisma Migrate.

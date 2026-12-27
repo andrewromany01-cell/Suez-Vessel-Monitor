@@ -1,0 +1,3 @@
+CREATE TABLE "ConflictRule"("type" TEXT PRIMARY KEY,"confirmedMinutes" INTEGER NOT NULL,"aisMinutes" INTEGER NOT NULL,"duplicateMinutes" INTEGER NOT NULL);
+INSERT INTO "ConflictRule" VALUES ('E.O.S.P.',15,30,2),('Passed Limit Line (Buoy No. 1)',10,20,2),('Passed Buoy No. 2',10,20,2),('Drop Anchor',15,30,2),('Anchor Aweigh',15,30,2),('Berth',15,30,2),('Unberth',15,30,2),('Canal Entry',10,20,2),('Entry Bitter Lakes',15,30,2),('Exit Canal',10,20,2);
+CREATE TABLE "Conflict"("id" INTEGER PRIMARY KEY AUTOINCREMENT,"voyageId" INTEGER NOT NULL,"type" TEXT NOT NULL,"kind" TEXT NOT NULL,"eventA" INTEGER NOT NULL,"eventB" INTEGER NOT NULL,"minutes" INTEGER NOT NULL,"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"resolvedAt" DATETIME);

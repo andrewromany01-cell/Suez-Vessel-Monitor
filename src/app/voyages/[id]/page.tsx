@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { KINDS } from "../../../lib/conflicts";
 import { db } from "../../../lib/db";
 import { SOURCES, STATUSES, eventTypes, freshness, show } from "../../../lib/domain";
 import { ActionForm } from "../../ActionForm";
@@ -17,11 +18,14 @@ export default async function VoyagePage({ params }: { params: Promise<{ id: str
   const areas = (await db.anchorage.findMany({ where: { retired: false } })).map((a) => a.name);
   const audit = await db.audit.findMany({ where: { voyageId: id }, orderBy: { id: "desc" } });
   const links = await db.source.findMany();
+  const conflicts = await db.conflict.findMany({ where: { voyageId: id, resolvedAt: null } });
+  const describe = (eventId: number) => { const e = v.events.find((x) => x.id === eventId); return e ? `${show(e.eventTime)} (${e.status.toLowerCase()}, ${e.source})` : ""; };
   return <>
     <h1>{v.vesselName}</h1>
     <p>IMO {v.imo}. {v.direction}. Arrival side: {v.arrivalSide}. Canal entry port: {v.canalEntryPort}. Original ETA <b>{show(v.originalEta)}</b>. {v.reference} {v.notes}</p>
     <p>Voyage report: <a href={`/voyages/${id}/report/pdf`}>Download PDF</a>, <a href={`/voyages/${id}/report/xlsx`}>Download Excel</a></p>
-    <p>Check position: {links.map((l) => <a key={l.name} className="mr-3" href={l.url.replace("{imo}", v.imo)} target="_blank" rel="noreferrer">{l.name}</a>)}</p>
+    <p>Check position: {links.map((l) => <a key={l.name} className="mr-3" href={l.url.replace("{imo}", v.imo)} target="_blank" rel="noreferrer">{l.name === "FindShip" ? "FindShip (external app link, not live web AIS)" : l.name}</a>)}</p>
+    {conflicts.length > 0 && <section><h2>Open conflicts</h2><ul>{conflicts.map((c) => <li key={c.id} className="error">{c.type}: {KINDS[c.kind]}, {c.minutes} min apart. {describe(c.eventA)} and {describe(c.eventB)}.</li>)}</ul><p>No time has been changed. Correct or void the wrong entry.</p></section>}
     <section>
       <h2>Passage timeline</h2>
       {v.completedAt

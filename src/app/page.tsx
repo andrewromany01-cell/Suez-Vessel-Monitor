@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "../lib/db";
 import { freshness, show } from "../lib/domain";
 import { ActionForm } from "./ActionForm";
-import { anchorage, register, source } from "./actions";
+import { anchorage, register, rule, source } from "./actions";
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
@@ -14,6 +14,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   });
   const areas = await db.anchorage.findMany({ where: { retired: false } });
   const links = await db.source.findMany();
+  const rules = await db.conflictRule.findMany();
+  const flagged = new Set((await db.conflict.findMany({ where: { resolvedAt: null } })).map((c) => c.voyageId));
   return <>
     <section>
       <h2>{view === "archive" ? "Archive" : "Active voyages"}</h2>
@@ -24,7 +26,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {voyages.map((v) => <tr key={v.id}>
             <td><Link href={`/voyages/${v.id}`}>{v.vesselName}</Link><br />IMO {v.imo}</td><td>{v.direction}</td><td>{v.arrivalSide}</td><td>{v.canalEntryPort}</td><td>{show(v.originalEta)}</td>
             <td>{(() => { const eta = v.observations.find((o) => o.reportedEta)?.reportedEta; return eta ? show(eta) : "None"; })()}</td>
-            <td>{v.events[0] ? `${v.events[0].type} (${v.events[0].status.toLowerCase()})` : "None"}{v.events.some((e) => e.status === "CONFLICT") && <b className="error"> Conflict</b>}</td>
+            <td>{v.events[0] ? `${v.events[0].type} (${v.events[0].status.toLowerCase()})` : "None"}{(flagged.has(v.id) || v.events.some((e) => e.status === "CONFLICT")) && <b className="error"> Conflict</b>}</td>
             <td>{v.observations[0] ? `${freshness(v.observations[0].observedAt)}, ${show(v.observations[0].observedAt)}` : "None"}</td>
           </tr>)}
         </tbody></table>}
@@ -51,7 +53,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <section>
       <h2>Source links</h2>
       <p>Use {"{imo}"} where the IMO number belongs.</p>
-      {links.map((l) => <ActionForm key={l.name} action={source}><input type="hidden" name="name" value={l.name} /><label className="grow">{l.name}<input name="url" defaultValue={l.url} required /></label><button>Save link</button></ActionForm>)}
+      {links.map((l) => <ActionForm key={l.name} action={source}><input type="hidden" name="name" value={l.name} /><label className="grow">{l.name === "FindShip" ? "FindShip: external app link, not a live web AIS source" : l.name}<input name="url" defaultValue={l.url} required /></label><button>Save link</button></ActionForm>)}
+    </section>
+    <section>
+      <h2>Conflict tolerances (minutes)</h2>
+      <p>Starting values are placeholders. Set them to your operating practice. Saving rechecks all active voyages.</p>
+      {rules.map((r) => <ActionForm key={r.type} action={rule.bind(null, r.type)}><b className="w-56">{r.type}</b><label>Confirmed<input name="confirmedMinutes" type="number" min="0" defaultValue={r.confirmedMinutes} /></label><label>AIS or estimate<input name="aisMinutes" type="number" min="0" defaultValue={r.aisMinutes} /></label><label>Duplicate<input name="duplicateMinutes" type="number" min="0" defaultValue={r.duplicateMinutes} /></label><button>Save</button></ActionForm>)}
     </section>
     <section>
       <h2>Backup</h2>

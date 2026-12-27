@@ -63,3 +63,20 @@ model Audit {
   detail   String
   at       DateTime @default(now())
 }
+model ConflictRule {
+  type             String @id
+  confirmedMinutes Int
+  aisMinutes       Int
+  duplicateMinutes Int
+}
+model Conflict {
+  id         Int       @id @default(autoincrement())
+  voyageId   Int
+  type       String
+  kind       String
+  eventA     Int
+  eventB     Int
+  minutes    Int
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+}

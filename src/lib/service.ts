@@ -1,5 +1,7 @@
+import type { Prisma } from "../generated/prisma/client";
+import { findConflicts } from "./conflicts";
 import { db } from "./db";
-import { AIS_SOURCES, SOURCES, STATUSES, cairoToUtc, canalEntryPort, eventTypes, isSingle, validImo } from "./domain";
+import { AIS_SOURCES, SOURCES, STATUSES, cairoToUtc, canalEntryPort, eventTypes, validImo } from "./domain";
 
 type F = Record<string, string>;
 const need = (ok: unknown, msg: string) => { if (!ok) throw new Error(msg); };
@@ -42,15 +44,7 @@ export async function addEvent(voyageId: number, f: F) {
   await db.$transaction(async (tx) => {
     const created = await tx.event.create({ data });
     await tx.audit.create({ data: log(voyageId, "Event added", data) });
-    if (!isSingle(data.type)) return;
-    const others = await tx.event.findMany({ where: { voyageId, type: data.type, voidedAt: null, id: { not: created.id } } });
-    const clash = others.filter((o) => Math.abs(o.eventTime.getTime() - data.eventTime.getTime()) > 15 * 60_000);
-    if (!clash.length) return;
-    // A confirmed time stands against an unconfirmed one; otherwise both sides are flagged.
-    const all = [...clash, created], confirmed = all.filter((e) => e.status === "CONFIRMED");
-    const flagged = confirmed.length === 1 ? all.filter((e) => e.status !== "CONFIRMED") : all;
-    await tx.event.updateMany({ where: { id: { in: flagged.map((e) => e.id) } }, data: { status: "CONFLICT" } });
-    await tx.audit.create({ data: log(voyageId, "Conflict detected", { type: data.type, events: flagged.map((e) => ({ id: e.id, was: e.status, time: e.eventTime })) }) });
+    await reevaluate(tx, voyageId, `Event ${created.id} added`);
   });
 }
 
@@ -59,11 +53,11 @@ export async function setStatus(eventId: number, status: string, reason: string)
   need(reason?.trim(), "Give the basis for this change.");
   const e = await liveEvent(eventId);
   notFuture(status, e.eventTime);
-  if (status === "CONFIRMED" && isSingle(e.type)) need(!(await db.event.findFirst({ where: { voyageId: e.voyageId, type: e.type, status: "CONFIRMED", voidedAt: null, id: { not: eventId } } })), "Another confirmed entry exists for this event. Void it first.");
-  await db.$transaction([
-    db.event.update({ where: { id: eventId }, data: { status } }),
-    db.audit.create({ data: log(e.voyageId, "Status changed", { eventId, type: e.type, from: e.status, to: status, reason }) }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.event.update({ where: { id: eventId }, data: { status } });
+    await tx.audit.create({ data: log(e.voyageId, "Status changed", { eventId, type: e.type, from: e.status, to: status, reason }) });
+    await reevaluate(tx, e.voyageId, "Status changed");
+  });
 }
 
 export async function addObservation(voyageId: number, f: F) {
@@ -78,15 +72,17 @@ export async function addObservation(voyageId: number, f: F) {
 export async function voidEvent(eventId: number, reason: string) {
   need(reason?.trim(), "Give the reason for voiding.");
   const e = await liveEvent(eventId);
-  await db.$transaction([
-    db.event.update({ where: { id: eventId }, data: { voidedAt: new Date() } }),
-    db.audit.create({ data: log(e.voyageId, "Event voided", { eventId, type: e.type, reason }) }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.event.update({ where: { id: eventId }, data: { voidedAt: new Date() } });
+    await tx.audit.create({ data: log(e.voyageId, "Event voided", { eventId, type: e.type, reason }) });
+    await reevaluate(tx, e.voyageId, "Event voided");
+  });
 }
 
 export async function completeVoyage(id: number) {
   const v = await openVoyage(id);
   const exit = eventTypes(v.arrivalSide, v.canalEntryPort).at(-1)!;
+  need(!(await db.conflict.findFirst({ where: { voyageId: id, kind: "CONFIRMED_MISMATCH", resolvedAt: null } })), "Resolve the conflicting confirmed times before completing the voyage.");
   need(await db.event.findFirst({ where: { voyageId: id, type: exit, status: "CONFIRMED", voidedAt: null } }), `Confirm "${exit}" before completing the voyage.`);
   await db.$transaction([db.voyage.update({ where: { id }, data: { completedAt: new Date() } }), db.audit.create({ data: log(id, "Voyage completed", {}) })]);
 }
@@ -101,10 +97,11 @@ export async function correctEvent(eventId: number, time: string, reason: string
   const e = await liveEvent(eventId);
   const eventTime = cairoToUtc(time);
   notFuture(e.status, eventTime);
-  await db.$transaction([
-    db.event.update({ where: { id: eventId }, data: { eventTime } }),
-    db.audit.create({ data: log(e.voyageId, "Event time corrected", { eventId, type: e.type, from: e.eventTime, to: eventTime, reason }) }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.event.update({ where: { id: eventId }, data: { eventTime } });
+    await tx.audit.create({ data: log(e.voyageId, "Event time corrected", { eventId, type: e.type, from: e.eventTime, to: eventTime, reason }) });
+    await reevaluate(tx, e.voyageId, `Event ${eventId} time corrected`);
+  });
 }
 
 export async function saveAnchorage(name: string, retired: boolean) {
@@ -120,4 +117,31 @@ export async function saveSource(name: string, url: string) {
   need(AIS_SOURCES.includes(name), "Unknown source.");
   need(/^https:\/\/\S+$/.test(url), "The link must start with https://");
   await db.$transaction([db.source.update({ where: { name }, data: { url } }), db.audit.create({ data: log(0, "Source link changed", { name, url }) })]);
+}
+
+/** Brings the open conflicts of a voyage into line with its events and audits every change. */
+async function reevaluate(tx: Prisma.TransactionClient, voyageId: number, cause: string) {
+  const events = await tx.event.findMany({ where: { voyageId, voidedAt: null } });
+  const wanted = findConflicts(events, await tx.conflictRule.findMany());
+  const open = await tx.conflict.findMany({ where: { voyageId, resolvedAt: null } });
+  const key = (c: { kind: string; eventA: number; eventB: number }) => `${c.kind}:${c.eventA}:${c.eventB}`;
+  for (const c of open.filter((o) => !wanted.some((w) => key(w) === key(o)))) {
+    await tx.conflict.update({ where: { id: c.id }, data: { resolvedAt: new Date() } });
+    await tx.audit.create({ data: log(voyageId, "Conflict cleared", { cause, kind: c.kind, type: c.type, events: [c.eventA, c.eventB] }) });
+  }
+  for (const w of wanted.filter((w) => !open.some((o) => key(o) === key(w)))) {
+    await tx.conflict.create({ data: { voyageId, ...w } });
+    await tx.audit.create({ data: log(voyageId, "Conflict raised", { cause, ...w }) });
+  }
+}
+
+export async function saveRule(type: string, f: F) {
+  const minutes = (s: string) => { const n = Number(s); need(s !== "" && Number.isInteger(n) && n >= 0 && n <= 1440, "Enter whole minutes from 0 to 1440."); return n; };
+  const data = { confirmedMinutes: minutes(f.confirmedMinutes), aisMinutes: minutes(f.aisMinutes), duplicateMinutes: minutes(f.duplicateMinutes) };
+  await db.$transaction(async (tx) => {
+    const before = await tx.conflictRule.findUniqueOrThrow({ where: { type } });
+    await tx.conflictRule.update({ where: { type }, data });
+    await tx.audit.create({ data: log(0, "Conflict tolerance changed", { type, before, after: data }) });
+    for (const v of await tx.voyage.findMany({ where: { completedAt: null } })) await reevaluate(tx, v.id, `Tolerance changed for ${type}`);
+  });
 }
