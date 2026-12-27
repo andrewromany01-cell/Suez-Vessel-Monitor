@@ -68,3 +68,21 @@ Generate voyage PDF and Excel with vessel particulars, original ETA, direction, 
 3. Add seed/demo data only if clearly labeled.
 4. Run build/type checks and report exact commands/results.
 5. Update this file with completed features, known issues, and next tasks after each milestone.
+
+## Implementation status (27 December 2026)
+### Completed (Phase 1 core)
+- Next.js App Router, TypeScript, Prisma, SQLite.
+- Voyage registration with IMO check digit; original ETA locked by database trigger.
+- Dashboard with search, latest reported ETA, last event and conflict flag.
+- Manual source observations; event timeline; status change with a stated basis.
+- Tracking-site events cannot be entered as CONFIRMED; append-only audit history.
+- Anchorage labels (add); Cairo input and display, UTC storage.
+
+### Remaining Phase 1
+PDF and Excel reports; voyage completion (confirmed exit event) and archive; event correction/voiding; in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
+
+### Known issues
+- Custom CSS is used; Tailwind CSS is not yet set up.
+- Migrations run through `scripts/migrate.mjs`, not Prisma Migrate.
+- Ambiguous or skipped Cairo clock-change times are rejected.
+- Forms have not been click-tested in a browser; entries are lost if validation fails.

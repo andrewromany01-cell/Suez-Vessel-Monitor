@@ -38,3 +38,13 @@ Timezone: store timestamps in UTC; display in Africa/Cairo.
 3. Official provider API integrations, background monitoring, notifications and cloud deployment.
 
 Never use fabricated live vessel data or unverified maritime coordinates. Clearly label demo data.
+
+## Run locally (Node.js 22+)
+```
+npm install
+npm run db:migrate
+npm run dev        # http://127.0.0.1:3000
+```
+Checks: `npm test`, `npm run typecheck`, `npm run build`.
+
+The app has no login and listens on this computer only. Do not expose it to a network. Data is in `data.db`; to back up, stop the app and copy that file.

@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+datasource db {
+  provider = "sqlite"
+}
+model Voyage {
+  id          Int      @id @default(autoincrement())
+  vesselName  String
+  imo         String
+  direction   String
+  arrivalSide String
+  originalEta DateTime
+  reference   String   @default("")
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  events      Event[]
+  observations Observation[]
+}
+model Event {
+  id        Int      @id @default(autoincrement())
+  voyageId  Int
+  voyage    Voyage   @relation(fields: [voyageId], references: [id])
+  type      String
+  eventTime DateTime
+  source    String
+  area      String   @default("")
+  status    String
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Observation {
+  id          Int       @id @default(autoincrement())
+  voyageId    Int
+  voyage      Voyage    @relation(fields: [voyageId], references: [id])
+  source      String
+  observedAt  DateTime
+  lat         Float?
+  lon         Float?
+  reportedEta DateTime?
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+}
+model Anchorage {
+  name String @id
+}
+model Audit {
+  id       Int      @id @default(autoincrement())
+  voyageId Int
+  action   String
+  detail   String
+  at       DateTime @default(now())
+}

@@ -1,0 +1,29 @@
+export const SOURCES = ["Operator", "Vessel message", "VesselFinder", "MarineTraffic", "FindShip"];
+export const AIS_SOURCES = ["VesselFinder", "MarineTraffic", "FindShip"];
+export const STATUSES = ["CONFIRMED", "ESTIMATED", "PENDING", "CONFLICT"];
+
+export function eventTypes(direction: string, side: string) {
+  const [entry, exit] = direction === "Northbound" ? ["Suez", "Port Said"] : ["Port Said", "Suez"];
+  const approach = side === "Suez" ? ["E.O.S.P.", "Passed Limit Line (Buoy No. 1)", "Passed Buoy No. 2"] : [];
+  return [...approach, "Drop Anchor", "Berth", `Canal Entry ${entry}`, "Entry Bitter Lakes", `Exit Canal ${exit}`];
+}
+
+export function validImo(imo: string) {
+  if (!/^\d{7}$/.test(imo)) return false;
+  const sum = [...imo.slice(0, 6)].reduce((s, d, i) => s + Number(d) * (7 - i), 0);
+  return sum % 10 === Number(imo[6]);
+}
+
+const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export function cairoWall(d: Date) {
+  const p = Object.fromEntries(parts.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+/** Cairo wall-clock time to UTC. Rejects DST gaps and repeated hours. */
+export function cairoToUtc(local: string) {
+  const naive = Date.parse(local + ":00Z");
+  const hits = [2, 3].map((h) => new Date(naive - h * 3600_000)).filter((d) => cairoWall(d) === local);
+  if (hits.length !== 1) throw new Error("This Cairo time is invalid or ambiguous (clock change).");
+  return hits[0];
+}
+export const show = (d: Date) => cairoWall(d).replace("T", " ") + " Cairo";
