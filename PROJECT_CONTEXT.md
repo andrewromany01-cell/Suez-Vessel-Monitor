@@ -1,0 +1,70 @@
+# PROJECT_CONTEXT.md — Suez Vessel Monitor
+
+## Product goal
+Build a dependable hybrid vessel arrival and Suez Canal transit monitoring application for a single maritime operations user, with a future path to broader shipping-agency use.
+
+## Roles
+- Project owner/operator: provides vessel details, ship-reported ETA, operational knowledge, validates geographic boundaries, and confirms events that cannot be reliably inferred.
+- Claude: primary implementation developer.
+- ChatGPT: architecture, maritime workflow review, code review, test design, and task breakdown.
+- GitHub: shared source of truth for code, decisions, and project status.
+
+## Confirmed requirements
+- English-only UI; responsive desktop/mobile.
+- Single-user first release.
+- Operator enters vessel name, IMO, ETA received from vessel, voyage direction (Northbound/Southbound), arrival side/port (Suez/Port Said), optional reference and notes.
+- Keep original operator ETA immutable as the reference; store later reported/AIS ETA separately.
+- Reference tracking sites: VesselFinder, MarineTraffic, FindShip.
+- Do not assume ordinary website subscriptions grant API access. Use official APIs only when credentials/licensing are available. No scraping or access-control bypass.
+- Support manual source observations from reviewed websites, plus future authorized AIS feeds.
+- Store UTC timestamps; display Africa/Cairo local time.
+- Keep source provenance, observation time, freshness, conflicts, and audit history.
+
+## Events and route logic
+### Suez approach markers supplied by operator
+- Line 1: E.O.S.P.
+- Line 2: Passed Limit Line — Buoy No. 1.
+- Line 3: Passed Buoy No. 2.
+
+### Other voyage events
+- Drop Anchor: actual area and actual time; AIS/geofence can create a candidate only. Operator confirmation required for actual anchor-drop time.
+- Berth: candidate detection is not proof of berthing; operator confirmation required.
+- Canal Entry — Suez / Canal Entry — Port Said.
+- Entry Bitter Lakes.
+- Exit Canal — Port Said / Exit Canal — Suez.
+
+### Anchorage area labels
+- STS A Area, STS B Area.
+- V1, V2, V3, V4 and extensible.
+- E1, E2, E3, E4 and extensible.
+- W1, W2, W3, W4 and extensible.
+- C, B, A.
+These are labels, not verified coordinates. Do not invent boundaries.
+
+## Geographic requirements
+- Separate configurable Northbound and Southbound route profiles.
+- Configurable lines, polygons, berths, anchorages, canal entry/exit boundaries and Bitter Lakes boundary.
+- Operator's screenshot identified three Suez approach lines, but exact coordinates must be digitized/validated before geofencing is activated.
+- Do not assume standard canal geography is sufficient to define operational event boundaries.
+
+## Event data quality
+Statuses: CONFIRMED, ESTIMATED, PENDING, CONFLICT.
+Every event should store event type, event time, source, lat/lon when available, status, notes, created/updated timestamps, and audit history.
+Never silently turn AIS inference into confirmed actual time.
+Never overwrite original ETA.
+Preserve corrections and prior values.
+
+## Reports
+Generate voyage PDF and Excel with vessel particulars, original ETA, direction, applicable event timeline, source/evidence, actual vs estimated distinction, elapsed durations where inputs exist, remarks, and report generation timestamp. Archive completed voyages. Do not mark voyage complete without a verified exit event.
+
+## Implementation priorities
+1. Working app shell, persistent database, dashboard, vessel/voyage registration, ETA, manual AIS observations, source links, event timeline, anchorage label management, PDF/Excel report, archive/search, backup.
+2. Configurable map/geofences and candidate-event detection.
+3. Authorized provider APIs, persistent background worker, notifications, cloud deployment.
+
+## Immediate next developer actions
+1. Inspect repository and initialize the application.
+2. Implement Phase 1 end-to-end; avoid static mockups.
+3. Add seed/demo data only if clearly labeled.
+4. Run build/type checks and report exact commands/results.
+5. Update this file with completed features, known issues, and next tasks after each milestone.
