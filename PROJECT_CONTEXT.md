@@ -83,13 +83,20 @@ Generate voyage PDF and Excel with vessel particulars, original ETA, direction, 
 - Anchor Aweigh and Unberth events added to measure anchorage and berth durations.
 - Direction/arrival-side check; no future CONFIRMED events; server-side anchorage check.
 
-### Remaining Phase 1
-Editing event times in place (void and re-add for now); in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
+- E.O.S.P. (End of Sea Passage) is standard for both directions: Northbound at the Suez approach, Southbound at the Port Said approach. ETA variance uses only a CONFIRMED E.O.S.P.
+- Anchor Aweigh closes anchorage, Unberth closes berthing; duration is Actual only when both ends are confirmed.
+- Automatic conflict flag (once-per-voyage events differing by more than 15 minutes); audited time correction.
+- Observation freshness (Fresh under 1h, Ageing under 6h, Stale), SOG/COG, editable source links, retiring anchorage labels.
+- Database backup download and `npm run restore -- file`; form entries kept after errors; Tailwind installed.
+
+### Phase 1 status
+Feature-complete, pending independent code review and operator acceptance. Phase 2 has not started.
 
 ### Known issues
-- E.O.S.P. is available for Suez arrivals only, so Southbound reports show no arrival time or ETA variance (to be confirmed by operator).
 - PDF replaces non-Latin characters with '?'; Excel keeps them.
-- Custom CSS is used; Tailwind CSS is not yet set up.
+- Conflict detection runs when an event is added, not after a time correction.
+- Most styling is custom CSS; Tailwind is installed without its base reset.
+- FindShip has no confirmed web vessel page; its default link is the App Store listing.
 - Migrations run through `scripts/migrate.mjs`, not Prisma Migrate.
 - Ambiguous or skipped Cairo clock-change times are rejected.
-- Forms have not been click-tested in a browser; entries are lost if validation fails.
+- No login; local use only.

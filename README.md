@@ -3,7 +3,7 @@
 A hybrid maritime operations platform for vessel arrival monitoring, Suez Canal transit event tracking, and voyage reporting.
 
 ## Project status
-Repository initialized for development. The first application implementation is pending.
+Repository initialized for development. Phase 1 implemented; awaiting code review.
 
 ## Core operating model
 - The operator registers each vessel using vessel name, IMO number, voyage direction, destination/arrival side, and the ETA received from the vessel.
@@ -47,4 +47,4 @@ npm run dev        # http://127.0.0.1:3000
 ```
 Checks: `npm test`, `npm run typecheck`, `npm run build`.
 
-The app has no login and listens on this computer only. Do not expose it to a network. Data is in `data.db`; to back up, stop the app and copy that file.
+The app has no login and listens on this computer only. Do not expose it to a network. Data is in `data.db`. Back up from the dashboard; to restore, stop the app and run `npm run restore -- backup.db`, then `npm run db:migrate`.

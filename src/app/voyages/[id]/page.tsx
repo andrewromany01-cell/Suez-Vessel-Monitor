@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { db } from "../../../lib/db";
-import { SOURCES, STATUSES, eventTypes, show } from "../../../lib/domain";
-import { complete, event, observe, reopen, status, voidIt } from "../../actions";
+import { SOURCES, STATUSES, eventTypes, freshness, show } from "../../../lib/domain";
+import { ActionForm } from "../../ActionForm";
+import { complete, correct, event, observe, reopen, status, voidIt } from "../../actions";
 export const dynamic = "force-dynamic";
 
 const Select = ({ name, label, options }: { name: string; label: string; options: string[] }) =>
@@ -9,51 +10,52 @@ const Select = ({ name, label, options }: { name: string; label: string; options
 const Time = ({ name, label, required = true }: { name: string; label: string; required?: boolean }) =>
   <label>{label}<input type="datetime-local" name={name} required={required} /></label>;
 
-export default async function VoyagePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function VoyagePage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   const v = Number.isInteger(id) ? await db.voyage.findUnique({ where: { id }, include: { events: { orderBy: { eventTime: "asc" } }, observations: { orderBy: { observedAt: "desc" } } } }) : null;
   if (!v) notFound();
-  const areas = (await db.anchorage.findMany()).map((a) => a.name);
+  const areas = (await db.anchorage.findMany({ where: { retired: false } })).map((a) => a.name);
   const audit = await db.audit.findMany({ where: { voyageId: id }, orderBy: { id: "desc" } });
-  const { error } = await searchParams;
+  const links = await db.source.findMany();
   return <>
-    {error && <p className="error">{error}</p>}
     <h1>{v.vesselName}</h1>
     <p>IMO {v.imo}. {v.direction}. Arrival side: {v.arrivalSide}. Canal entry port: {v.canalEntryPort}. Original ETA <b>{show(v.originalEta)}</b>. {v.reference} {v.notes}</p>
     <p>Voyage report: <a href={`/voyages/${id}/report/pdf`}>Download PDF</a>, <a href={`/voyages/${id}/report/xlsx`}>Download Excel</a></p>
-    <p>Check position: <a href="https://www.vesselfinder.com" target="_blank" rel="noreferrer">VesselFinder</a>, <a href="https://www.marinetraffic.com" target="_blank" rel="noreferrer">MarineTraffic</a></p>
+    <p>Check position: {links.map((l) => <a key={l.name} className="mr-3" href={l.url.replace("{imo}", v.imo)} target="_blank" rel="noreferrer">{l.name}</a>)}</p>
     <section>
       <h2>Passage timeline</h2>
       {v.completedAt
-        ? <form action={reopen.bind(null, id)}><b>Completed {show(v.completedAt)}</b><label>Reason<input name="reason" required /></label><button>Reopen voyage</button></form>
-        : <form action={complete.bind(null, id)}><button>Complete voyage</button></form>}
+        ? <ActionForm action={reopen.bind(null, id)}><b>Completed {show(v.completedAt)}</b><label>Reason<input name="reason" required /></label><button>Reopen voyage</button></ActionForm>
+        : <ActionForm action={complete.bind(null, id)}><button>Complete voyage</button></ActionForm>}
       {v.events.length === 0 && <p>No events yet.</p>}
       <ol className="strip">{v.events.map((e) => <li key={e.id} className={e.voidedAt ? "VOID" : e.status}>
         <b>{e.type}</b> {e.area}<br />{show(e.eventTime)}. {e.status.toLowerCase()}, from {e.source}. {e.notes}
         {e.voidedAt && <b> Voided</b>}
-        {!e.voidedAt && !v.completedAt && <><form action={status.bind(null, id, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><button>Change status</button></form>
-        <form action={voidIt.bind(null, id, e.id)}><label>Reason<input name="reason" required /></label><button>Void event</button></form></>}
+        {!e.voidedAt && !v.completedAt && <><ActionForm action={status.bind(null, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><button>Change status</button></ActionForm>
+        <ActionForm action={correct.bind(null, e.id)}><Time name="time" label="Corrected time (Cairo)" /><label>Reason<input name="reason" required /></label><button>Correct time</button></ActionForm>
+        <ActionForm action={voidIt.bind(null, e.id)}><label>Reason<input name="reason" required /></label><button>Void event</button></ActionForm></>}
       </li>)}</ol>
       {!v.completedAt && <><h3>Add event</h3>
-      <form action={event.bind(null, id)}>
+      <ActionForm action={event.bind(null, id)}>
         <Select name="type" label="Event" options={eventTypes(v.arrivalSide, v.canalEntryPort)} />
         <Time name="time" label="Time (Cairo)" />
         <Select name="source" label="Source" options={SOURCES} />
         <Select name="status" label="Status" options={["ESTIMATED", "CONFIRMED", "PENDING", "CONFLICT"]} />
         <Select name="area" label="Anchorage (anchor only)" options={["", ...areas]} />
         <label>Notes<input name="notes" /></label><button>Add event</button>
-      </form></>}
+      </ActionForm></>}
     </section>
     <section>
       <h2>Source observations</h2>
-      <table><tbody>{v.observations.map((o) => <tr key={o.id}><td>{show(o.observedAt)}</td><td>{o.source}</td><td>{o.lat ?? "–"}, {o.lon ?? "–"}</td><td>{o.reportedEta ? `ETA ${show(o.reportedEta)}` : ""}</td><td>{o.notes}</td></tr>)}</tbody></table>
-      {!v.completedAt && <form action={observe.bind(null, id)}>
+      <table><tbody>{v.observations.map((o) => <tr key={o.id}><td>{show(o.observedAt)}</td><td>{o.source}</td><td>{o.lat ?? "–"}, {o.lon ?? "–"}</td><td>{o.reportedEta ? `ETA ${show(o.reportedEta)}` : ""}</td><td>{o.sog != null && `SOG ${o.sog} kn`} {o.cog != null && `COG ${o.cog}`}</td><td>{freshness(o.observedAt)}</td><td>{o.notes}</td></tr>)}</tbody></table>
+      {!v.completedAt && <ActionForm action={observe.bind(null, id)}>
         <Select name="source" label="Source" options={SOURCES.slice(1)} />
         <Time name="time" label="Observed at (Cairo)" />
         <label>Latitude<input name="lat" type="number" step="any" /></label><label>Longitude<input name="lon" type="number" step="any" /></label>
+        <label>SOG (knots)<input name="sog" type="number" step="any" min="0" /></label><label>COG (degrees)<input name="cog" type="number" step="any" min="0" max="360" /></label>
         <Time name="eta" label="Reported ETA" required={false} />
         <label>Notes<input name="notes" /></label><button>Add observation</button>
-      </form>}
+      </ActionForm>}
     </section>
     <section><h2>Audit history</h2><table><tbody>{audit.map((a) => <tr key={a.id}><td>{show(a.at)}</td><td>{a.action}</td><td>{a.detail}</td></tr>)}</tbody></table></section>
   </>;

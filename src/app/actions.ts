@@ -1,21 +1,23 @@
 "use server";
-import { redirect } from "next/navigation";
-import { addEvent, addObservation, completeVoyage, createVoyage, reopenVoyage, setStatus, voidEvent } from "../lib/service";
-import { db } from "../lib/db";
+import { revalidatePath } from "next/cache";
+import * as s from "../lib/service";
+import type { Result } from "./ActionForm";
 
-async function run(form: FormData, back: string, fn: (f: Record<string, string>) => Promise<string | void>) {
-  let to = back;
-  try { to = (await fn(Object.fromEntries(form) as Record<string, string>)) || back; }
-  catch (e) { to = `${back}?error=${encodeURIComponent(e instanceof Error ? e.message : "Save failed")}`; }
-  redirect(to);
+type F = Record<string, string>;
+async function run(form: FormData, fn: (f: F) => Promise<string | void>): Promise<Result> {
+  try {
+    const to = await fn(Object.fromEntries(form) as F);
+    revalidatePath("/", "layout");
+    return { to: to || undefined };
+  } catch (e) { return { error: e instanceof Error ? e.message : "Save failed" }; }
 }
-export async function register(form: FormData) { await run(form, "/", async (f) => `/voyages/${(await createVoyage(f)).id}`); }
-export async function event(id: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => addEvent(id, f)); }
-export async function observe(id: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => addObservation(id, f)); }
-export async function status(id: number, eventId: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => setStatus(eventId, f.status, f.reason)); }
-export async function anchorage(form: FormData) {
-  await run(form, "/", async (f) => { const name = f.name.trim().toUpperCase(); if (name) await db.anchorage.upsert({ where: { name }, create: { name }, update: {} }); });
-}
-export async function voidIt(id: number, eventId: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => voidEvent(eventId, f.reason)); }
-export async function complete(id: number, form: FormData) { await run(form, `/voyages/${id}`, () => completeVoyage(id)); }
-export async function reopen(id: number, form: FormData) { await run(form, `/voyages/${id}`, (f) => reopenVoyage(id, f.reason)); }
+export async function register(f: FormData) { return run(f, async (d) => `/voyages/${(await s.createVoyage(d)).id}`); }
+export async function event(id: number, f: FormData) { return run(f, (d) => s.addEvent(id, d)); }
+export async function observe(id: number, f: FormData) { return run(f, (d) => s.addObservation(id, d)); }
+export async function status(eventId: number, f: FormData) { return run(f, (d) => s.setStatus(eventId, d.status, d.reason)); }
+export async function correct(eventId: number, f: FormData) { return run(f, (d) => s.correctEvent(eventId, d.time, d.reason)); }
+export async function voidIt(eventId: number, f: FormData) { return run(f, (d) => s.voidEvent(eventId, d.reason)); }
+export async function complete(id: number, f: FormData) { return run(f, () => s.completeVoyage(id)); }
+export async function reopen(id: number, f: FormData) { return run(f, (d) => s.reopenVoyage(id, d.reason)); }
+export async function anchorage(f: FormData) { return run(f, (d) => s.saveAnchorage(d.name, d.retire === "yes")); }
+export async function source(f: FormData) { return run(f, (d) => s.saveSource(d.name, d.url)); }

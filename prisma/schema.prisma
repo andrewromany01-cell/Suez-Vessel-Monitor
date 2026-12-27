@@ -43,11 +43,18 @@ model Observation {
   lat         Float?
   lon         Float?
   reportedEta DateTime?
+  sog         Float?
+  cog         Float?
   notes       String    @default("")
   createdAt   DateTime  @default(now())
 }
 model Anchorage {
+  name    String  @id
+  retired Boolean @default(false)
+}
+model Source {
   name String @id
+  url  String
 }
 model Audit {
   id       Int      @id @default(autoincrement())

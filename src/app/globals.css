@@ -1,3 +1,5 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
 :root{--bg:#eef3f5;--card:#fff;--ink:#0f2233;--line:#c5d3da;--sea:#0b6e75;--red:#b3261e;--amber:#9a5b00;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1823;--card:#122534;--ink:#e3edf2;--line:#2c4557;--sea:#4cc3c9;--red:#ff8a80;--amber:#f0b35a;color-scheme:dark}}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}

@@ -6,7 +6,7 @@ export const canalEntryPort = (direction: string) => (direction === "Northbound"
 
 export function eventTypes(arrivalSide: string, entry: string) {
   const exit = entry === "Suez" ? "Port Said" : "Suez";
-  const approach = arrivalSide === "Suez" ? ["E.O.S.P.", "Passed Limit Line (Buoy No. 1)", "Passed Buoy No. 2"] : [];
+  const approach = ["E.O.S.P.", ...(arrivalSide === "Suez" ? ["Passed Limit Line (Buoy No. 1)", "Passed Buoy No. 2"] : [])];
   return [...approach, "Drop Anchor", "Anchor Aweigh", "Berth", "Unberth", `Canal Entry ${entry}`, "Entry Bitter Lakes", `Exit Canal ${exit}`];
 }
 
@@ -29,3 +29,10 @@ export function cairoToUtc(local: string) {
   return hits[0];
 }
 export const show = (d: Date) => cairoWall(d).replace("T", " ") + " Cairo";
+
+/** Events that happen once per voyage. Anchoring and berthing can repeat. */
+export const isSingle = (type: string) => !["Drop Anchor", "Anchor Aweigh", "Berth", "Unberth"].includes(type);
+export function freshness(observedAt: Date, now = new Date()) {
+  const hours = (now.getTime() - observedAt.getTime()) / 3600_000;
+  return hours < 1 ? "Fresh" : hours < 6 ? "Ageing" : "Stale";
+}

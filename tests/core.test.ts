@@ -46,6 +46,11 @@ test("report figures and files", async () => {
   const r = buildReport({ vesselName: "DEMO VESSEL", imo: "1234567", reference: "", notes: "", direction: "Northbound", arrivalSide: "Suez", canalEntryPort: "Suez", originalEta: at(1), completedAt: null, observations: [],
     events: [ev("E.O.S.P.", 3), ev("Drop Anchor", 4), ev("Anchor Aweigh", 10, "ESTIMATED"), ev("Berth", 11), ev("Canal Entry Suez", 12), ev("Exit Canal Port Said", 23)] });
   expect(Object.fromEntries(r.summary)["ETA variance"]).toBe("2h 00m later than original ETA");
+  const base = { vesselName: "D", imo: "1234567", reference: "", notes: "", direction: "Southbound", arrivalSide: "Port Said", canalEntryPort: "Port Said", originalEta: at(1), completedAt: null, observations: [] };
+  for (const state of ["ESTIMATED", "PENDING"]) expect(Object.fromEntries(buildReport({ ...base, events: [ev("E.O.S.P.", 3, state)] }).summary)["ETA variance"]).toMatch(/Not calculated/);
+  const south = buildReport({ ...base, events: [ev("E.O.S.P.", 3), ev("Berth", 4), ev("Unberth", 5, "ESTIMATED"), ev("Unberth", 6)] });
+  expect(Object.fromEntries(south.summary)["Approach location"]).toBe("Port Said approach");
+  expect(south.durations.map((d) => [d.value, d.basis])).toEqual([["2h 00m", "Actual"]]);
   expect(r.durations.map((d) => [d.name, d.value, d.basis])).toEqual([["Anchorage", "6h 00m", "Estimated"], ["Berthing", "End not recorded", ""], ["Canal transit", "11h 00m", "Actual"]]);
   const { toPdf } = await import("../src/lib/pdf");
   const { toExcel } = await import("../src/lib/excel");
@@ -54,4 +59,20 @@ test("report figures and files", async () => {
   expect(Buffer.from(xlsx.slice(0, 2)).toString()).toBe("PK");
   const { writeFileSync } = await import("node:fs");
   writeFileSync("/tmp/sample.pdf", pdf);
+});
+
+test("both directions, conflicts, corrections", async () => {
+  const s = await import("../src/lib/service");
+  const { db } = await import("../src/lib/db");
+  expect(eventTypes("Port Said", "Port Said")[0]).toBe("E.O.S.P.");
+  const v = await s.createVoyage({ vesselName: "DEMO SOUTH", imo: "1234567", direction: "Southbound", arrivalSide: "Port Said", eta: "2026-01-10T06:00" });
+  const e = { type: "E.O.S.P.", source: "Operator", status: "CONFIRMED", time: "2026-01-10T08:00" };
+  await s.addEvent(v.id, e);
+  await s.addEvent(v.id, { ...e, source: "FindShip", status: "ESTIMATED", time: "2026-01-10T09:00" });
+  const list = () => db.event.findMany({ where: { voyageId: v.id }, orderBy: { id: "asc" } });
+  expect((await list()).map((x) => x.status)).toEqual(["CONFIRMED", "CONFLICT"]);
+  const [first, second] = await list();
+  await expect(s.setStatus(second.id, "CONFIRMED", "x")).rejects.toThrow(/Void it first/);
+  await s.correctEvent(first.id, "2026-01-10T08:30", "log extract");
+  expect((await list())[0].eventTime.toISOString()).toBe("2026-01-10T06:30:00.000Z");
 });

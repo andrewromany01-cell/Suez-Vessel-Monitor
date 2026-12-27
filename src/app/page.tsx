@@ -1,35 +1,37 @@
 import Link from "next/link";
 import { db } from "../lib/db";
-import { show } from "../lib/domain";
-import { anchorage, register } from "./actions";
+import { freshness, show } from "../lib/domain";
+import { ActionForm } from "./ActionForm";
+import { anchorage, register, source } from "./actions";
 export const dynamic = "force-dynamic";
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ q?: string; view?: string; error?: string }> }) {
-  const { q = "", view, error } = await searchParams;
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+  const { q = "", view } = await searchParams;
   const voyages = await db.voyage.findMany({
     where: { completedAt: view === "archive" ? { not: null } : null, ...(q && { OR: [{ vesselName: { contains: q } }, { imo: { contains: q } }, { reference: { contains: q } }] }) },
-    include: { events: { where: { voidedAt: null }, orderBy: { eventTime: "desc" } }, observations: { where: { reportedEta: { not: null } }, orderBy: { observedAt: "desc" }, take: 1 } },
+    include: { events: { where: { voidedAt: null }, orderBy: { eventTime: "desc" } }, observations: { orderBy: { observedAt: "desc" } } },
     orderBy: { originalEta: "asc" },
   });
-  const areas = await db.anchorage.findMany();
+  const areas = await db.anchorage.findMany({ where: { retired: false } });
+  const links = await db.source.findMany();
   return <>
-    {error && <p className="error">{error}</p>}
     <section>
       <h2>{view === "archive" ? "Archive" : "Active voyages"}</h2>
       <p><Link href={view === "archive" ? "/" : "/?view=archive"}>{view === "archive" ? "Show active voyages" : "Show archive"}</Link></p>
       <form>{view === "archive" && <input type="hidden" name="view" value="archive" />}<input name="q" defaultValue={q} placeholder="Name, IMO or reference" /><button>Search</button></form>
       {voyages.length === 0 ? <p>No voyages found.</p> :
-        <table><thead><tr><th>Vessel</th><th>Direction</th><th>Arrival side</th><th>Canal entry port</th><th>Original ETA</th><th>Latest reported ETA</th><th>Last event</th></tr></thead><tbody>
+        <table><thead><tr><th>Vessel</th><th>Direction</th><th>Arrival side</th><th>Canal entry port</th><th>Original ETA</th><th>Latest reported ETA</th><th>Last event</th><th>Last observation</th></tr></thead><tbody>
           {voyages.map((v) => <tr key={v.id}>
             <td><Link href={`/voyages/${v.id}`}>{v.vesselName}</Link><br />IMO {v.imo}</td><td>{v.direction}</td><td>{v.arrivalSide}</td><td>{v.canalEntryPort}</td><td>{show(v.originalEta)}</td>
-            <td>{v.observations[0]?.reportedEta ? show(v.observations[0].reportedEta) : "None"}</td>
+            <td>{(() => { const eta = v.observations.find((o) => o.reportedEta)?.reportedEta; return eta ? show(eta) : "None"; })()}</td>
             <td>{v.events[0] ? `${v.events[0].type} (${v.events[0].status.toLowerCase()})` : "None"}{v.events.some((e) => e.status === "CONFLICT") && <b className="error"> Conflict</b>}</td>
+            <td>{v.observations[0] ? `${freshness(v.observations[0].observedAt)}, ${show(v.observations[0].observedAt)}` : "None"}</td>
           </tr>)}
         </tbody></table>}
     </section>
     <section>
       <h2>Register a voyage</h2>
-      <form action={register}>
+      <ActionForm action={register}>
         <label>Vessel name<input name="vesselName" required /></label>
         <label>IMO number<input name="imo" required pattern="\d{7}" /></label>
         <label>Direction<select name="direction"><option>Northbound</option><option>Southbound</option></select></label>
@@ -39,12 +41,21 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <label>Reference<input name="reference" /></label>
         <label>Notes<input name="notes" /></label>
         <button>Register voyage</button>
-      </form>
+      </ActionForm>
     </section>
     <section>
       <h2>Anchorage labels</h2>
       <p>{areas.map((a) => a.name).join(", ")}</p>
-      <form action={anchorage}><label>New label<input name="name" required /></label><button>Add label</button></form>
+      <ActionForm action={anchorage}><label>Label<input name="name" required /></label><label>Action<select name="retire"><option value="no">Add or restore</option><option value="yes">Retire</option></select></label><button>Save label</button></ActionForm>
+    </section>
+    <section>
+      <h2>Source links</h2>
+      <p>Use {"{imo}"} where the IMO number belongs.</p>
+      {links.map((l) => <ActionForm key={l.name} action={source}><input type="hidden" name="name" value={l.name} /><label className="grow">{l.name}<input name="url" defaultValue={l.url} required /></label><button>Save link</button></ActionForm>)}
+    </section>
+    <section>
+      <h2>Backup</h2>
+      <p><a href="/backup" download>Download database backup</a>. To restore, stop the app and run <code>npm run restore -- your-backup.db</code>.</p>
     </section>
   </>;
 }
