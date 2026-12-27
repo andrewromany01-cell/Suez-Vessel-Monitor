@@ -2,10 +2,12 @@ export const SOURCES = ["Operator", "Vessel message", "VesselFinder", "MarineTra
 export const AIS_SOURCES = ["VesselFinder", "MarineTraffic", "FindShip"];
 export const STATUSES = ["CONFIRMED", "ESTIMATED", "PENDING", "CONFLICT"];
 
-export function eventTypes(direction: string, side: string) {
-  const [entry, exit] = direction === "Northbound" ? ["Suez", "Port Said"] : ["Port Said", "Suez"];
-  const approach = side === "Suez" ? ["E.O.S.P.", "Passed Limit Line (Buoy No. 1)", "Passed Buoy No. 2"] : [];
-  return [...approach, "Drop Anchor", "Berth", `Canal Entry ${entry}`, "Entry Bitter Lakes", `Exit Canal ${exit}`];
+export const canalEntryPort = (direction: string) => (direction === "Northbound" ? "Suez" : "Port Said");
+
+export function eventTypes(arrivalSide: string, entry: string) {
+  const exit = entry === "Suez" ? "Port Said" : "Suez";
+  const approach = arrivalSide === "Suez" ? ["E.O.S.P.", "Passed Limit Line (Buoy No. 1)", "Passed Buoy No. 2"] : [];
+  return [...approach, "Drop Anchor", "Anchor Aweigh", "Berth", "Unberth", `Canal Entry ${entry}`, "Entry Bitter Lakes", `Exit Canal ${exit}`];
 }
 
 export function validImo(imo: string) {

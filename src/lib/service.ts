@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { AIS_SOURCES, SOURCES, STATUSES, cairoToUtc, eventTypes, validImo } from "./domain";
+import { AIS_SOURCES, SOURCES, STATUSES, cairoToUtc, canalEntryPort, eventTypes, validImo } from "./domain";
 
 type F = Record<string, string>;
 const need = (ok: unknown, msg: string) => { if (!ok) throw new Error(msg); };
@@ -22,7 +22,7 @@ export async function createVoyage(f: F) {
   need(validImo(f.imo), "IMO number fails the check digit.");
   need(["Northbound", "Southbound"].includes(f.direction) && ["Suez", "Port Said"].includes(f.arrivalSide), "Select direction and arrival side.");
   need(f.arrivalSide === (f.direction === "Northbound" ? "Suez" : "Port Said"), "Northbound voyages arrive at Suez; Southbound at Port Said.");
-  const data = { vesselName: f.vesselName.trim(), imo: f.imo, direction: f.direction, arrivalSide: f.arrivalSide, originalEta: cairoToUtc(f.eta), reference: f.reference ?? "", notes: f.notes ?? "" };
+  const data = { vesselName: f.vesselName.trim(), imo: f.imo, direction: f.direction, arrivalSide: f.arrivalSide, canalEntryPort: canalEntryPort(f.direction), originalEta: cairoToUtc(f.eta), reference: f.reference ?? "", notes: f.notes ?? "" };
   return db.$transaction(async (tx) => {
     const v = await tx.voyage.create({ data });
     await tx.audit.create({ data: log(v.id, "Voyage registered", data) });
@@ -32,7 +32,7 @@ export async function createVoyage(f: F) {
 
 export async function addEvent(voyageId: number, f: F) {
   const v = await openVoyage(voyageId);
-  need(eventTypes(v.direction, v.arrivalSide).includes(f.type), "Event does not apply to this voyage.");
+  need(eventTypes(v.arrivalSide, v.canalEntryPort).includes(f.type), "Event does not apply to this voyage.");
   need(SOURCES.includes(f.source) && STATUSES.includes(f.status), "Select source and status.");
   need(!(f.status === "CONFIRMED" && AIS_SOURCES.includes(f.source)), "A tracking-site event cannot be entered as confirmed. Save it as estimated, then confirm it.");
   need(f.type !== "Drop Anchor" || f.area, "Select the anchorage area.");
@@ -72,7 +72,7 @@ export async function voidEvent(eventId: number, reason: string) {
 
 export async function completeVoyage(id: number) {
   const v = await openVoyage(id);
-  const exit = eventTypes(v.direction, v.arrivalSide).at(-1)!;
+  const exit = eventTypes(v.arrivalSide, v.canalEntryPort).at(-1)!;
   need(await db.event.findFirst({ where: { voyageId: id, type: exit, status: "CONFIRMED", voidedAt: null } }), `Confirm "${exit}" before completing the voyage.`);
   await db.$transaction([db.voyage.update({ where: { id }, data: { completedAt: new Date() } }), db.audit.create({ data: log(id, "Voyage completed", {}) })]);
 }

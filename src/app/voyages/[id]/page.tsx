@@ -19,7 +19,8 @@ export default async function VoyagePage({ params, searchParams }: { params: Pro
   return <>
     {error && <p className="error">{error}</p>}
     <h1>{v.vesselName}</h1>
-    <p>IMO {v.imo}. {v.direction}, arriving {v.arrivalSide}. Original ETA <b>{show(v.originalEta)}</b>. {v.reference} {v.notes}</p>
+    <p>IMO {v.imo}. {v.direction}. Arrival side: {v.arrivalSide}. Canal entry port: {v.canalEntryPort}. Original ETA <b>{show(v.originalEta)}</b>. {v.reference} {v.notes}</p>
+    <p>Voyage report: <a href={`/voyages/${id}/report/pdf`}>Download PDF</a>, <a href={`/voyages/${id}/report/xlsx`}>Download Excel</a></p>
     <p>Check position: <a href="https://www.vesselfinder.com" target="_blank" rel="noreferrer">VesselFinder</a>, <a href="https://www.marinetraffic.com" target="_blank" rel="noreferrer">MarineTraffic</a></p>
     <section>
       <h2>Passage timeline</h2>
@@ -35,7 +36,7 @@ export default async function VoyagePage({ params, searchParams }: { params: Pro
       </li>)}</ol>
       {!v.completedAt && <><h3>Add event</h3>
       <form action={event.bind(null, id)}>
-        <Select name="type" label="Event" options={eventTypes(v.direction, v.arrivalSide)} />
+        <Select name="type" label="Event" options={eventTypes(v.arrivalSide, v.canalEntryPort)} />
         <Time name="time" label="Time (Cairo)" />
         <Select name="source" label="Source" options={SOURCES} />
         <Select name="status" label="Status" options={["ESTIMATED", "CONFIRMED", "PENDING", "CONFLICT"]} />

@@ -11,6 +11,7 @@ model Voyage {
   imo         String
   direction   String
   arrivalSide String
+  canalEntryPort String @default("")
   originalEta DateTime
   reference   String   @default("")
   notes       String   @default("")

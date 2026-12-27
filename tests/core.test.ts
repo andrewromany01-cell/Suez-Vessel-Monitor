@@ -13,7 +13,7 @@ test("IMO, Cairo time and route rules", () => {
   expect(validImo("9074728")).toBe(false);
   expect(cairoToUtc("2026-12-27T12:00").toISOString()).toBe("2026-12-27T10:00:00.000Z");
   expect(cairoToUtc("2026-07-01T12:00").toISOString()).toBe("2026-07-01T09:00:00.000Z");
-  expect(eventTypes("Southbound", "Port Said")).toContain("Exit Canal Suez");
+  expect(eventTypes("Port Said", "Port Said")).toContain("Exit Canal Suez");
 });
 
 test("database rules", async () => {
@@ -37,4 +37,21 @@ test("database rules", async () => {
   await s.reopenVoyage(v.id, "correction");
   await s.voidEvent(saved.id, "duplicate");
   await expect(s.setStatus(saved.id, "PENDING", "x")).rejects.toThrow(/voided/);
+});
+
+test("report figures and files", async () => {
+  const { buildReport } = await import("../src/lib/report");
+  const at = (h: number) => new Date(Date.UTC(2026, 0, 10, h));
+  const ev = (type: string, h: number, status = "CONFIRMED") => ({ type, eventTime: at(h), status, source: "Operator", area: "", notes: "ملاحظة " + "x".repeat(300), voidedAt: null });
+  const r = buildReport({ vesselName: "DEMO VESSEL", imo: "1234567", reference: "", notes: "", direction: "Northbound", arrivalSide: "Suez", canalEntryPort: "Suez", originalEta: at(1), completedAt: null, observations: [],
+    events: [ev("E.O.S.P.", 3), ev("Drop Anchor", 4), ev("Anchor Aweigh", 10, "ESTIMATED"), ev("Berth", 11), ev("Canal Entry Suez", 12), ev("Exit Canal Port Said", 23)] });
+  expect(Object.fromEntries(r.summary)["ETA variance"]).toBe("2h 00m later than original ETA");
+  expect(r.durations.map((d) => [d.name, d.value, d.basis])).toEqual([["Anchorage", "6h 00m", "Estimated"], ["Berthing", "End not recorded", ""], ["Canal transit", "11h 00m", "Actual"]]);
+  const { toPdf } = await import("../src/lib/pdf");
+  const { toExcel } = await import("../src/lib/excel");
+  const pdf = await toPdf(r), xlsx = await toExcel(r);
+  expect(Buffer.from(pdf.slice(0, 4)).toString()).toBe("%PDF");
+  expect(Buffer.from(xlsx.slice(0, 2)).toString()).toBe("PK");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync("/tmp/sample.pdf", pdf);
 });

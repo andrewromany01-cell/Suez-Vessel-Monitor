@@ -19,9 +19,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <p><Link href={view === "archive" ? "/" : "/?view=archive"}>{view === "archive" ? "Show active voyages" : "Show archive"}</Link></p>
       <form>{view === "archive" && <input type="hidden" name="view" value="archive" />}<input name="q" defaultValue={q} placeholder="Name, IMO or reference" /><button>Search</button></form>
       {voyages.length === 0 ? <p>No voyages found.</p> :
-        <table><thead><tr><th>Vessel</th><th>Direction</th><th>Original ETA</th><th>Latest reported ETA</th><th>Last event</th></tr></thead><tbody>
+        <table><thead><tr><th>Vessel</th><th>Direction</th><th>Arrival side</th><th>Canal entry port</th><th>Original ETA</th><th>Latest reported ETA</th><th>Last event</th></tr></thead><tbody>
           {voyages.map((v) => <tr key={v.id}>
-            <td><Link href={`/voyages/${v.id}`}>{v.vesselName}</Link><br />IMO {v.imo}</td><td>{v.direction}, {v.arrivalSide}</td><td>{show(v.originalEta)}</td>
+            <td><Link href={`/voyages/${v.id}`}>{v.vesselName}</Link><br />IMO {v.imo}</td><td>{v.direction}</td><td>{v.arrivalSide}</td><td>{v.canalEntryPort}</td><td>{show(v.originalEta)}</td>
             <td>{v.observations[0]?.reportedEta ? show(v.observations[0].reportedEta) : "None"}</td>
             <td>{v.events[0] ? `${v.events[0].type} (${v.events[0].status.toLowerCase()})` : "None"}{v.events.some((e) => e.status === "CONFLICT") && <b className="error"> Conflict</b>}</td>
           </tr>)}
@@ -34,6 +34,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <label>IMO number<input name="imo" required pattern="\d{7}" /></label>
         <label>Direction<select name="direction"><option>Northbound</option><option>Southbound</option></select></label>
         <label>Arrival side<select name="arrivalSide"><option>Suez</option><option>Port Said</option></select></label>
+        <p>Canal entry port follows direction: Northbound enters at Suez, Southbound at Port Said.</p>
         <label>Vessel’s ETA (Cairo time)<input type="datetime-local" name="eta" required /></label>
         <label>Reference<input name="reference" /></label>
         <label>Notes<input name="notes" /></label>

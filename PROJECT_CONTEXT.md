@@ -78,12 +78,17 @@ Generate voyage PDF and Excel with vessel particulars, original ETA, direction, 
 - Tracking-site events cannot be entered as CONFIRMED; append-only audit history.
 - Anchorage labels (add); Cairo input and display, UTC storage.
 - Event voiding with reason; completion only with a confirmed exit event; reopen; archive view.
+- PDF and Excel voyage reports (executive summary, timeline, durations, source observations).
+- Canal Entry Port stored separately from Arrival Side. Northbound: enters Suez, exits Port Said. Southbound: enters Port Said, exits Suez.
+- Anchor Aweigh and Unberth events added to measure anchorage and berth durations.
 - Direction/arrival-side check; no future CONFIRMED events; server-side anchorage check.
 
 ### Remaining Phase 1
-PDF and Excel reports; editing event times in place (void and re-add for now); in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
+Editing event times in place (void and re-add for now); in-app backup/restore; automatic conflict detection; observation freshness, SOG/COG; configurable source links (including FindShip); retiring anchorage labels.
 
 ### Known issues
+- E.O.S.P. is available for Suez arrivals only, so Southbound reports show no arrival time or ETA variance (to be confirmed by operator).
+- PDF replaces non-Latin characters with '?'; Excel keeps them.
 - Custom CSS is used; Tailwind CSS is not yet set up.
 - Migrations run through `scripts/migrate.mjs`, not Prisma Migrate.
 - Ambiguous or skipped Cairo clock-change times are rejected.
