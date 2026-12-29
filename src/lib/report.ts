@@ -1,7 +1,7 @@
 import { KINDS } from "./conflicts";
-import { show } from "./domain";
+import { completionProblem, effectiveStatus, show } from "./domain";
 
-type Ev = { type: string; eventTime: Date; source: string; area: string; status: string; notes: string; voidedAt: Date | null };
+type Ev = { type: string; eventTime: Date; source: string; area: string; status: string; notes: string; voidedAt: Date | null; evidenceType?: string | null; evidenceRef?: string | null };
 export type ReportInput = {
   conflicts?: { type: string; kind: string; minutes: number; resolvedAt: Date | null }[];
   vesselName: string; imo: string; reference: string; notes: string; direction: string; arrivalSide: string; canalEntryPort: string;
@@ -10,20 +10,20 @@ export type ReportInput = {
 };
 
 export const span = (ms: number) => { const m = Math.round(Math.abs(ms) / 60000); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
-const BASIS: Record<string, string> = { CONFIRMED: "Actual", ESTIMATED: "Estimated", PENDING: "Pending", CONFLICT: "Conflict" };
-const usable = (e: Ev) => e.status === "CONFIRMED" || e.status === "ESTIMATED";
+const BASIS: Record<string, string> = { CONFIRMED: "Actual", ESTIMATED: "Estimated", PENDING: "Pending", CONFLICT: "Conflict", UNVERIFIED: "Unverified" };
+const usable = (e: Ev) => e.status === "CONFIRMED" || e.status === "ESTIMATED" || e.status === "UNVERIFIED";
 const both = (a: Ev, b: Ev) => (a.status === "CONFIRMED" && b.status === "CONFIRMED" ? "Actual" : "Estimated");
 
 export function buildReport(v: ReportInput, now = new Date()) {
   const open = (v.conflicts ?? []).filter((c) => !c.resolvedAt);
   const disputed = (match: (type: string) => boolean) => open.some((c) => c.kind === "CONFIRMED_MISMATCH" && match(c.type));
-  const events = v.events.filter((e) => !e.voidedAt).sort((a, b) => a.eventTime.getTime() - b.eventTime.getTime());
+  const events = v.events.filter((e) => !e.voidedAt).map((e) => ({ ...e, status: effectiveStatus(e) })).sort((a, b) => a.eventTime.getTime() - b.eventTime.getTime());
   let prev: Ev | undefined;
   const timeline = events.map((e) => {
     const elapsed = prev && usable(e) ? `${span(e.eventTime.getTime() - prev.eventTime.getTime())}${both(prev, e) === "Actual" ? "" : " (est.)"}` : "";
     if (usable(e)) prev = e;
     const where = e.type === "E.O.S.P." ? `${v.arrivalSide} approach` : e.area;
-    return { event: [e.type, where].filter(Boolean).join(" - "), time: show(e.eventTime), basis: BASIS[e.status] ?? e.status, elapsed, source: e.source, notes: e.notes };
+    return { event: [e.type, where].filter(Boolean).join(" - "), time: show(e.eventTime), basis: BASIS[e.status] ?? e.status, elapsed, source: e.status === "CONFIRMED" ? `${e.source}; confirmed by ${e.evidenceType}: ${e.evidenceRef}` : e.source, notes: e.notes };
   });
 
   const durations: { name: string; value: string; hours: number | null; basis: string }[] = [];
@@ -58,6 +58,8 @@ export function buildReport(v: ReportInput, now = new Date()) {
   const eospDisputed = disputed((t) => t === "E.O.S.P.");
   const actual = eospDisputed ? undefined : eosp.find((e) => e.status === "CONFIRMED");
   const estimated = eosp.find((e) => e.status === "ESTIMATED");
+  const unverified = eosp.find((e) => e.status === "UNVERIFIED");
+  const incomplete = v.completedAt ? completionProblem(v.direction, v.events, v.conflicts ?? []) : null;
   const diff = actual ? actual.eventTime.getTime() - v.originalEta.getTime() : 0;
   const summary: [string, string][] = [
     ["Vessel", v.vesselName], ["IMO number", v.imo], ["Voyage reference", v.reference || "Not provided"],
@@ -66,13 +68,15 @@ export function buildReport(v: ReportInput, now = new Date()) {
     ["Approach location", `${v.arrivalSide} approach`],
     ["Actual E.O.S.P.", eospDisputed ? "Conflicting confirmed entries" : actual ? show(actual.eventTime) : "Not confirmed"],
     ["Estimated E.O.S.P.", estimated ? `${show(estimated.eventTime)} (estimate only)` : "None"],
+    ...(unverified ? [["Unverified E.O.S.P.", `${show(unverified.eventTime)} (marked confirmed, no evidence on record)`] as [string, string]] : []),
     ["ETA variance", actual ? (diff === 0 ? "On ETA" : `${span(diff)} ${diff > 0 ? "later" : "earlier"} than original ETA`) : `Not calculated - ${eospDisputed ? "conflicting confirmed entries" : "no confirmed E.O.S.P."}`],
     ...open.map((c): [string, string] => ["Open conflict", `${c.type}: ${KINDS[c.kind] ?? c.kind}, ${c.minutes} min apart`]),
     ["Voyage status", v.completedAt ? `Completed ${show(v.completedAt)}` : "In progress"],
+    ...(incomplete ? [["Completion check", `Completed under earlier rules. ${incomplete}`] as [string, string]] : []),
     ["Remarks", v.notes || "None"],
   ];
   const observations = v.observations.map((o) => ({ time: show(o.observedAt), source: o.source, position: o.lat == null || o.lon == null ? "" : `${o.lat}, ${o.lon}`, eta: o.reportedEta ? show(o.reportedEta) : "", notes: [o.sog == null ? "" : `SOG ${o.sog} kn`, o.cog == null ? "" : `COG ${o.cog}`, o.notes].filter(Boolean).join("; ") }));
   return { title: `Voyage report - ${v.vesselName}`, generated: `Generated ${show(now)}`, summary, timeline, durations, observations, voided: v.events.length - events.length };
 }
 export type Report = ReturnType<typeof buildReport>;
-export const NOTE = "Actual = operator-confirmed. Estimated = not confirmed. Pending and Conflict times are excluded from calculations.";
+export const NOTE = "Actual = confirmed with recorded operational evidence. Estimated = not confirmed. Unverified = marked confirmed without evidence. Pending and Conflict times are excluded from calculations.";

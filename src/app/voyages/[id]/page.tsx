@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
 import { KINDS } from "../../../lib/conflicts";
 import { db } from "../../../lib/db";
-import { SOURCES, STATUSES, eventTypes, freshness, show } from "../../../lib/domain";
+import { EVIDENCE, SOURCES, STATUSES, completionProblem, effectiveStatus, eventTypes, freshness, show } from "../../../lib/domain";
 import { ActionForm } from "../../ActionForm";
 import { complete, correct, event, observe, reopen, status, voidIt } from "../../actions";
 export const dynamic = "force-dynamic";
 
 const Select = ({ name, label, options }: { name: string; label: string; options: string[] }) =>
   <label>{label}<select name={name}>{options.map((o) => <option key={o}>{o}</option>)}</select></label>;
+const Evidence = () => <><Select name="evidenceType" label="Evidence (confirmed only)" options={["", ...EVIDENCE]} /><label>Evidence reference<input name="evidenceRef" /></label></>;
 const Time = ({ name, label, required = true }: { name: string; label: string; required?: boolean }) =>
   <label>{label}<input type="datetime-local" name={name} required={required} /></label>;
 
@@ -20,6 +21,7 @@ export default async function VoyagePage({ params }: { params: Promise<{ id: str
   const links = await db.source.findMany();
   const conflicts = await db.conflict.findMany({ where: { voyageId: id, resolvedAt: null } });
   const describe = (eventId: number) => { const e = v.events.find((x) => x.id === eventId); return e ? `${show(e.eventTime)} (${e.status.toLowerCase()}, ${e.source})` : ""; };
+  const incomplete = v.completedAt ? completionProblem(v.direction, v.events, conflicts) : null;
   return <>
     <h1>{v.vesselName}</h1>
     <p>IMO {v.imo}. {v.direction}. Arrival side: {v.arrivalSide}. Canal entry port: {v.canalEntryPort}. Original ETA <b>{show(v.originalEta)}</b>. {v.reference} {v.notes}</p>
@@ -31,12 +33,13 @@ export default async function VoyagePage({ params }: { params: Promise<{ id: str
       {v.completedAt
         ? <ActionForm action={reopen.bind(null, id)}><b>Completed {show(v.completedAt)}</b><label>Reason<input name="reason" required /></label><button>Reopen voyage</button></ActionForm>
         : <ActionForm action={complete.bind(null, id)}><button>Complete voyage</button></ActionForm>}
+      {incomplete && <p className="error">Completed under earlier rules. {incomplete} Reopen to fix.</p>}
       {v.events.length === 0 && <p>No events yet.</p>}
-      <ol className="strip">{v.events.map((e) => <li key={e.id} className={e.voidedAt ? "VOID" : e.status}>
-        <b>{e.type}</b> {e.area}<br />{show(e.eventTime)}. {e.status.toLowerCase()}, from {e.source}. {e.notes}
+      <ol className="strip">{v.events.map((e) => <li key={e.id} className={e.voidedAt ? "VOID" : effectiveStatus(e)}>
+        <b>{e.type}</b> {e.area}<br />{show(e.eventTime)}. {effectiveStatus(e) === "UNVERIFIED" ? "unverified (no evidence on record)" : e.status.toLowerCase()}, from {e.source}. {e.evidenceType && `Evidence: ${e.evidenceType}, ${e.evidenceRef}.`} {e.notes}
         {e.voidedAt && <b> Voided</b>}
-        {!e.voidedAt && !v.completedAt && <><ActionForm action={status.bind(null, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><button>Change status</button></ActionForm>
-        <ActionForm action={correct.bind(null, e.id)}><Time name="time" label="Corrected time (Cairo)" /><label>Reason<input name="reason" required /></label><button>Correct time</button></ActionForm>
+        {!e.voidedAt && !v.completedAt && <><ActionForm action={status.bind(null, e.id)}><Select name="status" label="New status" options={STATUSES} /><label>Basis<input name="reason" required /></label><Evidence /><button>Change status</button></ActionForm>
+        <ActionForm action={correct.bind(null, e.id)}><Time name="time" label="Corrected time (Cairo)" /><label>Reason<input name="reason" required /></label>{e.status === "CONFIRMED" && <Evidence />}<button>Correct time</button></ActionForm>
         <ActionForm action={voidIt.bind(null, e.id)}><label>Reason<input name="reason" required /></label><button>Void event</button></ActionForm></>}
       </li>)}</ol>
       {!v.completedAt && <><h3>Add event</h3>
@@ -46,6 +49,7 @@ export default async function VoyagePage({ params }: { params: Promise<{ id: str
         <Select name="source" label="Source" options={SOURCES} />
         <Select name="status" label="Status" options={["ESTIMATED", "CONFIRMED", "PENDING", "CONFLICT"]} />
         <Select name="area" label="Anchorage (anchor only)" options={["", ...areas]} />
+        <Evidence />
         <label>Notes<input name="notes" /></label><button>Add event</button>
       </ActionForm></>}
     </section>

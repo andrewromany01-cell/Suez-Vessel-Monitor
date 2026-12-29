@@ -104,3 +104,10 @@ Feature-complete, pending independent code review and operator acceptance. Phase
 - Migrations run through `scripts/migrate.mjs`, not Prisma Migrate.
 - Ambiguous or skipped Cairo clock-change times are rejected.
 - No login; local use only.
+
+## Code review fixes (after 007424a)
+- A CONFIRMED event requires an evidence type and reference on every write path, with a database trigger as backstop. Tracking sites and AIS are not evidence. The original source is preserved.
+- Completion requires evidenced Canal Entry and Exit Canal matching the direction, entry earlier than exit, and no open confirmed mismatch.
+- CONFIRMED events and observations cannot be in the future (no tolerance). Estimated and pending times and reported ETAs can.
+- Legacy CONFIRMED events without evidence are kept unchanged but shown as Unverified and excluded from actual figures until re-confirmed. Voyages completed earlier stay completed, with a warning if they fail the new checks.
+- Evidence is an operator attestation: the app cannot verify the referenced document, and there is no user identity.

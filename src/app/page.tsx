@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "../lib/db";
-import { freshness, show } from "../lib/domain";
+import { effectiveStatus, freshness, show } from "../lib/domain";
 import { ActionForm } from "./ActionForm";
 import { anchorage, register, rule, source } from "./actions";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {voyages.map((v) => <tr key={v.id}>
             <td><Link href={`/voyages/${v.id}`}>{v.vesselName}</Link><br />IMO {v.imo}</td><td>{v.direction}</td><td>{v.arrivalSide}</td><td>{v.canalEntryPort}</td><td>{show(v.originalEta)}</td>
             <td>{(() => { const eta = v.observations.find((o) => o.reportedEta)?.reportedEta; return eta ? show(eta) : "None"; })()}</td>
-            <td>{v.events[0] ? `${v.events[0].type} (${v.events[0].status.toLowerCase()})` : "None"}{(flagged.has(v.id) || v.events.some((e) => e.status === "CONFLICT")) && <b className="error"> Conflict</b>}</td>
+            <td>{v.events[0] ? `${v.events[0].type} (${effectiveStatus(v.events[0]).toLowerCase()})` : "None"}{(flagged.has(v.id) || v.events.some((e) => e.status === "CONFLICT")) && <b className="error"> Conflict</b>}</td>
             <td>{v.observations[0] ? `${freshness(v.observations[0].observedAt)}, ${show(v.observations[0].observedAt)}` : "None"}</td>
           </tr>)}
         </tbody></table>}

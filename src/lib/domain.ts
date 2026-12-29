@@ -36,3 +36,24 @@ export function freshness(observedAt: Date, now = new Date()) {
   const hours = (now.getTime() - observedAt.getTime()) / 3600_000;
   return hours < 1 ? "Fresh" : hours < 6 ? "Ageing" : "Stale";
 }
+
+/** Operational records that can support a CONFIRMED time. Tracking sites and AIS are deliberately absent. */
+export const EVIDENCE = ["Master's message or vessel report", "Deck log or Statement of Facts extract", "SCA or pilot transit record", "Port or terminal record", "Attending agent's direct observation"];
+
+/** CONFIRMED rows saved before evidence was recorded are not treated as actual times. */
+export const effectiveStatus = (e: { status: string; evidenceType?: string | null; evidenceRef?: string | null }) =>
+  e.status === "CONFIRMED" && !(e.evidenceType && e.evidenceRef) ? "UNVERIFIED" : e.status;
+
+type CanalEvent = { type: string; eventTime: Date; status: string; voidedAt: Date | null; evidenceType?: string | null; evidenceRef?: string | null };
+/** Why a voyage cannot be completed, or null if the canal sequence is valid. */
+export function completionProblem(direction: string, events: CanalEvent[], conflicts: { kind: string; resolvedAt: Date | null }[]) {
+  const entry = `Canal Entry ${canalEntryPort(direction)}`;
+  const exit = `Exit Canal ${canalEntryPort(direction) === "Suez" ? "Port Said" : "Suez"}`;
+  if (conflicts.some((c) => c.kind === "CONFIRMED_MISMATCH" && !c.resolvedAt)) return "Resolve the conflicting confirmed times before completing the voyage.";
+  const confirmed = events.filter((e) => !e.voidedAt && effectiveStatus(e) === "CONFIRMED");
+  const entries = confirmed.filter((e) => e.type === entry), exits = confirmed.filter((e) => e.type === exit);
+  if (!entries.length) return `Confirm "${entry}" with evidence before completing the voyage.`;
+  if (!exits.length) return `Confirm "${exit}" with evidence before completing the voyage.`;
+  if (Math.max(...entries.map((e) => e.eventTime.getTime())) >= Math.min(...exits.map((e) => e.eventTime.getTime()))) return `"${entry}" must be earlier than "${exit}".`;
+  return null;
+}
