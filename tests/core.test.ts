@@ -1,5 +1,8 @@
 import { execSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, expect, test, vi } from "vitest";
 import { cairoToUtc, completionProblem, effectiveStatus, eventTypes, validImo } from "../src/lib/domain";
 
@@ -10,7 +13,13 @@ execSync("node scripts/migrate.mjs");
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
 const PROOF = { evidenceType: "Master's message or vessel report", evidenceRef: "Master email 10 Jan 0800" };
-afterAll(() => rmSync("test.db", { force: true }));
+// Windows cannot delete an open SQLite file, so close the Prisma connection first.
+afterAll(async () => {
+  const { db } = await import("../src/lib/db");
+  await db.$disconnect();
+  // maxRetries only applies when recursive is true; it covers a briefly locked file.
+  await rm("test.db", { force: true, recursive: true, maxRetries: 10, retryDelay: 100 });
+});
 
 test("IMO, Cairo time and route rules", () => {
   expect(validImo("9074729")).toBe(true);
@@ -62,8 +71,12 @@ test("report figures and files", async () => {
   const pdf = await toPdf(r), xlsx = await toExcel(r);
   expect(Buffer.from(pdf.slice(0, 4)).toString()).toBe("%PDF");
   expect(Buffer.from(xlsx.slice(0, 2)).toString()).toBe("PK");
-  const { writeFileSync } = await import("node:fs");
-  writeFileSync("/tmp/sample.pdf", pdf);
+  const sample = join(tmpdir(), `suez-report-${process.pid}.pdf`);
+  try {
+    await writeFile(sample, pdf);
+  } finally {
+    await rm(sample, { force: true });
+  }
 });
 
 test("both directions, conflicts, corrections", async () => {
